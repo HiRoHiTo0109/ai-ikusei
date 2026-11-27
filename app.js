@@ -12,7 +12,7 @@ var quizQs = [], lastNeedQuiz = false;
 var SAVE_KEY = "aiku_m_save";
 var DEFAULT_SAVE = { name: null, yomi: null, user: "宏仁", level: 0, best: {}, passed: [], peeked: [],
                      provisional: [], exams: [], stars: [], voice: true, kaiVoice: true,
-                     voiceName: "", pitch: 1.6, rate: 1.15 };
+                     voiceName: "", pitch: 1.6, rate: 1.15, voiceKind: "luna" };
 
 function store(k, v){ try { localStorage.setItem(k, v); } catch(e){} }
 function fetchStore(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
@@ -130,6 +130,7 @@ function stopTalk(){
   talkId++;
   clearInterval(flapTimer); clearTimeout(endTimer);
   try { if(window.speechSynthesis) speechSynthesis.cancel(); } catch(e){}
+  try { vAudio.onended = null; vAudio.onerror = null; vAudio.pause(); } catch(e){}
   $("hariiBox").classList.remove("talking");
   setHarii(hariiMood, false);
 }
@@ -164,8 +165,24 @@ function fillVoiceList(){
 }
 if(window.speechSynthesis){ findVoice(); speechSynthesis.onvoiceschanged = findVoice; }
 
+// ---- るなの声：PCの AivisSpeech で作っておいた音声ファイル ----
+// voice1/manifest.json に「セリフ → ファイル」の対応表がある。無ければスマホの声を使う
+var VM = {};                 // セリフ → 音声ファイル
+var vAudio = new Audio();    // 1つの再生係を使い回す（iPhoneで音が出なくなるのを防ぐ）
+vAudio.preload = "auto";
+var SILENT = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQQAAAAAAAAA";
+var vUnlocked = false;
+function unlockAudio(){
+  if(vUnlocked) return;
+  vUnlocked = true;
+  try { vAudio.src = SILENT; var p = vAudio.play(); if(p) p.catch(function(){ vUnlocked = false; }); } catch(e){ vUnlocked = false; }
+}
+document.addEventListener("pointerdown", unlockAudio, true);
+document.addEventListener("keydown", unlockAudio, true);
+function lunaReady(){ return S && S.voiceKind === "luna" && Object.keys(VM).length > 0; }
+
 // HARIIが話す：吹き出し＋口パク（＋読み上げがONなら声）
-function talk(text, mood, onEnd){
+function talk(text, mood, onEnd, parts){
   stopTalk();
   var my = talkId;
   $("hariiText").textContent = text;
@@ -181,6 +198,25 @@ function talk(text, mood, onEnd){
     if(onEnd) onEnd();
   }
   var guess = Math.min(20000, 700 + text.length * 120);
+  // るなの声があれば、そちらを順番に再生する
+  if(S.voice && lunaReady()){
+    var clips = (parts || [text]).map(function(t){ return VM[t]; }).filter(Boolean);
+    if(clips.length){
+      var i = 0;
+      var next = function(){
+        if(my !== talkId) return;
+        if(i >= clips.length){ end(); return; }
+        vAudio.onended = next;
+        vAudio.onerror = next;
+        vAudio.src = clips[i++];
+        var p = vAudio.play();
+        if(p) p.catch(function(){ if(my === talkId) endTimer = setTimeout(end, Math.min(guess, 6000)); });
+      };
+      next();
+      endTimer = setTimeout(end, 120000);   // 念のため
+      return;
+    }
+  }
   if(S.voice && window.speechSynthesis && window.SpeechSynthesisUtterance){
     try {
       var u = new SpeechSynthesisUtterance(text.replace(/[🎓🎉⭐📖💡]/g, ""));
@@ -196,7 +232,7 @@ function talk(text, mood, onEnd){
   endTimer = setTimeout(end, Math.min(guess, 6000));
 }
 function say(l, childText){
-  talk(l.text, l.mood);
+  talk(l.text, l.mood, null, l.parts);
   if(childText) $("childText").textContent = childText;
 }
 function childReact(kind){
@@ -409,7 +445,9 @@ function run(){
     if(r.error){
       showError(r);
       var e = line("error");
-      e.text += r.error_ja ? " " + r.error_ja + "。" : " 何行目で止まったか見てみな。";
+      var tail = r.error_ja ? r.error_ja + "。" : "何行目で止まったか見てみな。";
+      e.parts = [e.text, tail];
+      e.text += " " + tail;
       say(e, pick(CHILD.ng)); childReact("confused");
       return;
     }
@@ -462,6 +500,7 @@ function judge(r, l){
   } else {
     childReact("confused");
     var f = line("fail");
+    f.parts = [f.text];                       // 声は決まった部分だけ
     f.text = "正解率" + pct + "%。" + f.text;
     say(f, pick(CHILD.ng));
     $("resultCard").scrollIntoView({ behavior: "smooth", block: "start" });
@@ -578,9 +617,11 @@ function submitQuiz(){
   } else if(allOk){
     say(line("quizOk"));
   } else {
-    var teach = wrong.map(function(q){ return "「" + q.q + "」の正解は、" + q.right + "。" + q.why; }).join(" ");
+    var teachParts = wrong.map(function(q){ return "「" + q.q + "」の正解は、" + q.right + "。" + q.why; });
     var ng = line("quizNg");
-    talk(ng.text, ng.mood, function(){ talk("じゃあ解説するね。" + teach, "confident"); });
+    talk(ng.text, ng.mood, function(){
+      talk("じゃあ解説するね。" + teachParts.join(" "), "confident", null, ["じゃあ解説するね。"].concat(teachParts));
+    });
   }
   refresh();
 }
@@ -633,7 +674,7 @@ function closeDlg(id){ $(id).style.display = "none"; }
 function openMenu(){
   $("voiceSw").checked = S.voice; $("kaiSw").checked = S.kaiVoice;
   $("pitchRange").value = S.pitch; $("rateRange").value = S.rate;
-  showVoiceNums(); fillVoiceList();
+  showVoiceNums(); fillVoiceList(); showVoiceKind();
   $("menuDlg").style.display = "flex";
 }
 // 声のON/OFF（ヘッダーのボタンと設定のスイッチ、どちらからでも）
@@ -662,8 +703,19 @@ function showVoiceNums(){
 }
 function testVoice(){
   var was = S.voice; S.voice = true;
-  talk("ふーん、この声、どう？ " + ((S && (S.yomi || S.name)) || "弟子") + "より、かわいいでしょ。", "confident");
+  talk(fill("ふーん、この声、どう？ {name}より、かわいいでしょ。"), "confident");
   S.voice = was;
+}
+function setVoiceKind(v){ S.voiceKind = v; save(); showVoiceKind(); testVoice(); }
+function showVoiceKind(){
+  var n = Object.keys(VM).length;
+  var sel = $("kindSel");
+  if(!sel) return;
+  sel.value = S.voiceKind;
+  sel.options[0].disabled = !n;
+  $("lunaNote").textContent = n ? "るなの声：" + n + "個のセリフを用意済み。用意されていないセリフはスマホの声で読みます。"
+                                : "るなの声はまだアップロードされていません（README_luna.txt を見てね）。今はスマホの声で読みます。";
+  $("phoneVoiceBox").style.display = (S.voiceKind === "luna" && n) ? "none" : "";
 }
 function resetVoice(){
   S.pitch = 1.6; S.rate = 1.15; S.voiceName = ""; save();
@@ -688,11 +740,14 @@ fetch("data/lessons.json?t=" + Date.now()).then(function(r){ return r.json(); })
   buildKeys();
   drawVoiceBtn();
   if(window.speechSynthesis) findVoice();
+  var vmLoaded = fetch("voice1/manifest.json?v=" + Date.now()).then(function(r){ return r.ok ? r.json() : null; }).then(function(m){
+    if(m && m.lines) VM = m.lines;
+  }).catch(function(){});
   startWorker();
   cur = Math.min(S.level, D.lessons.length - 1);
   openLesson(cur);
   if(!S.name) openName(false);
-  else say(line("hello"), "……（" + (S.yomi || S.name) + "がこっちを見ている）");
+  else vmLoaded.then(function(){ say(line("hello"), "……（" + (S.yomi || S.name) + "がこっちを見ている）"); });
 }).catch(function(e){
   $("hariiText").textContent = "教科書（data/lessons.json）が読み込めなかった。ページを読み込み直してみて。";
 });
