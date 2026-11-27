@@ -11,7 +11,8 @@ var quizQs = [], lastNeedQuiz = false;
 // ================================================================ セーブ
 var SAVE_KEY = "aiku_m_save";
 var DEFAULT_SAVE = { name: null, yomi: null, user: "宏仁", level: 0, best: {}, passed: [], peeked: [],
-                     provisional: [], exams: [], stars: [], voice: true, kaiVoice: true };
+                     provisional: [], exams: [], stars: [], voice: true, kaiVoice: true,
+                     voiceName: "", pitch: 1.6, rate: 1.15 };
 
 function store(k, v){ try { localStorage.setItem(k, v); } catch(e){} }
 function fetchStore(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
@@ -132,12 +133,34 @@ function stopTalk(){
   $("hariiBox").classList.remove("talking");
   setHarii(hariiMood, false);
 }
-var jaVoice = null;
+// ---- 声えらび：少女っぽい日本語の声を優先（男性の声は後回し） ----
+var jaVoice = null, jaVoices = [];
+var GIRL = /nanami|o-ren|kyoko|haruka|ayumi|sayaka|mayu|aoi|shiori|female|女性|google 日本語/i;
+var BOY  = /hattori|ichiro|keita|otoya|daichi|naoki|male(?!.*female)|男性/i;
 function findVoice(){
   try {
-    var vs = speechSynthesis.getVoices().filter(function(v){ return /^ja/i.test(v.lang); });
-    jaVoice = vs.filter(function(v){ return /female|kyoko|o-ren|nanami|haruka|ayumi/i.test(v.name); })[0] || vs[0] || null;
-  } catch(e){ jaVoice = null; }
+    jaVoices = speechSynthesis.getVoices().filter(function(v){ return /^ja/i.test(v.lang); });
+  } catch(e){ jaVoices = []; }
+  // 並び順：少女っぽい → ふつう → 男性
+  jaVoices.sort(function(a, b){
+    var sa = GIRL.test(a.name) ? 0 : BOY.test(a.name) ? 2 : 1;
+    var sb = GIRL.test(b.name) ? 0 : BOY.test(b.name) ? 2 : 1;
+    return sa - sb;
+  });
+  jaVoice = jaVoices.filter(function(v){ return S && v.name === S.voiceName; })[0] || jaVoices[0] || null;
+  fillVoiceList();
+}
+function fillVoiceList(){
+  var sel = document.getElementById("voiceSel");
+  if(!sel) return;
+  sel.innerHTML = "";
+  if(!jaVoices.length){ sel.appendChild(el("option", "", "（日本語の声が見つからない）")); return; }
+  jaVoices.forEach(function(v){
+    var o = el("option", "", v.name + (GIRL.test(v.name) ? "　♀おすすめ" : ""));
+    o.value = v.name;
+    if(jaVoice && v.name === jaVoice.name) o.selected = true;
+    sel.appendChild(o);
+  });
 }
 if(window.speechSynthesis){ findVoice(); speechSynthesis.onvoiceschanged = findVoice; }
 
@@ -162,7 +185,8 @@ function talk(text, mood, onEnd){
     try {
       var u = new SpeechSynthesisUtterance(text.replace(/[🎓🎉⭐📖💡]/g, ""));
       u.lang = "ja-JP"; if(jaVoice) u.voice = jaVoice;
-      u.rate = 1.1; u.pitch = 1.15;
+      u.rate = S.rate || 1.15;        // 速さ（少し早口のほうが少女っぽい）
+      u.pitch = S.pitch || 1.6;       // 声の高さ（1.0がふつう、2.0が最大）
       u.onend = end; u.onerror = end;
       speechSynthesis.speak(u);
       endTimer = setTimeout(end, guess + 15000);   // 念のため
@@ -606,8 +630,45 @@ function giveName(){
   childReact("happy");
 }
 function closeDlg(id){ $(id).style.display = "none"; }
-function openMenu(){ $("voiceSw").checked = S.voice; $("kaiSw").checked = S.kaiVoice; $("menuDlg").style.display = "flex"; }
-function setVoice(v){ S.voice = v; save(); if(!v) stopTalk(); else talk("読み上げ、オンにしたよ。", "confident"); }
+function openMenu(){
+  $("voiceSw").checked = S.voice; $("kaiSw").checked = S.kaiVoice;
+  $("pitchRange").value = S.pitch; $("rateRange").value = S.rate;
+  showVoiceNums(); fillVoiceList();
+  $("menuDlg").style.display = "flex";
+}
+// 声のON/OFF（ヘッダーのボタンと設定のスイッチ、どちらからでも）
+function setVoice(v){
+  S.voice = v; save(); drawVoiceBtn();
+  if(!v) stopTalk(); else talk("読み上げ、オンにしたよ。", "confident");
+}
+function toggleVoice(){ setVoice(!S.voice); }
+function drawVoiceBtn(){
+  var b = $("voiceBtn");
+  b.textContent = S.voice ? "🔊" : "🔇";
+  b.setAttribute("aria-label", S.voice ? "声をオフにする" : "声をオンにする");
+  b.setAttribute("aria-pressed", S.voice ? "true" : "false");
+  b.classList.toggle("off", !S.voice);
+  if($("voiceSw")) $("voiceSw").checked = S.voice;
+}
+function pickVoice(name){
+  S.voiceName = name; save();
+  jaVoice = jaVoices.filter(function(v){ return v.name === name; })[0] || jaVoice;
+}
+function setPitch(v){ S.pitch = Number(v); save(); showVoiceNums(); }
+function setRate(v){ S.rate = Number(v); save(); showVoiceNums(); }
+function showVoiceNums(){
+  $("pitchNum").textContent = Number(S.pitch).toFixed(1);
+  $("rateNum").textContent = Number(S.rate).toFixed(2);
+}
+function testVoice(){
+  var was = S.voice; S.voice = true;
+  talk("ふーん、この声、どう？ " + ((S && (S.yomi || S.name)) || "弟子") + "より、かわいいでしょ。", "confident");
+  S.voice = was;
+}
+function resetVoice(){
+  S.pitch = 1.6; S.rate = 1.15; S.voiceName = ""; save();
+  findVoice(); openMenu();
+}
 function setKaiVoice(v){ S.kaiVoice = v; save(); }
 function resetAll(){
   if(!confirm("名前もレベルも書いたコードも、全部消えます。本当に最初から？")) return;
@@ -625,6 +686,8 @@ fetch("data/lessons.json?t=" + Date.now()).then(function(r){ return r.json(); })
   D = d; S = loadSave();
   S.level = Math.min(S.level, D.lessons.length);
   buildKeys();
+  drawVoiceBtn();
+  if(window.speechSynthesis) findVoice();
   startWorker();
   cur = Math.min(S.level, D.lessons.length - 1);
   openLesson(cur);

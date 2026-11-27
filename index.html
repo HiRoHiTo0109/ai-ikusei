@@ -27,7 +27,12 @@ header{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:10px
   background:rgba(243,246,239,.94);backdrop-filter:blur(6px);border-bottom:2px solid var(--ink)}
 header h1{margin:0;font-size:1.05rem;font-weight:900;white-space:nowrap}
 #progress{flex:1;font-size:.8rem;color:var(--sub);text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#menuBtn{border:2px solid var(--ink);background:#fff;border-radius:8px;padding:4px 10px;font-weight:700;cursor:pointer}
+#menuBtn,#voiceBtn{border:2px solid var(--ink);background:#fff;border-radius:8px;padding:4px 10px;font-weight:700;cursor:pointer;min-width:44px;min-height:36px}
+#voiceBtn.off{background:var(--grid);opacity:.75}
+.vrow{margin:10px 0}
+.vrow label{display:flex;justify-content:space-between;font-size:.85rem;font-weight:700}
+.vrow input[type=range]{width:100%;accent-color:var(--harii)}
+.vrow select{width:100%;font:inherit;font-size:16px;padding:8px;border:2px solid var(--ink);border-radius:8px;background:#fff}
 
 .wrap{max-width:760px;margin:0 auto;padding:0 16px}
 
@@ -163,6 +168,7 @@ details.more summary{font-weight:700;cursor:pointer;padding:4px 0}
 <header>
   <h1>AI育成ノート</h1>
   <div id="progress"></div>
+  <button id="voiceBtn" onclick="toggleVoice()" aria-label="声をオフにする" aria-pressed="true">🔊</button>
   <button id="menuBtn" onclick="openMenu()" aria-label="設定">⚙</button>
 </header>
 
@@ -258,6 +264,24 @@ details.more summary{font-weight:700;cursor:pointer;padding:4px 0}
     <h2 id="menuTitle">設定</h2>
     <label class="switch"><input type="checkbox" id="voiceSw" onchange="setVoice(this.checked)"> HARIIのセリフを読み上げる（スマホの声）</label>
     <label class="switch"><input type="checkbox" id="kaiSw" onchange="setKaiVoice(this.checked)"> 合格したら解説も読み上げる</label>
+    <h3 style="margin:14px 0 4px;font-size:1rem">HARIIの声</h3>
+    <div class="vrow">
+      <label for="voiceSel">声の種類（♀おすすめ が少女っぽい声）</label>
+      <select id="voiceSel" onchange="pickVoice(this.value)"></select>
+    </div>
+    <div class="vrow">
+      <label for="pitchRange"><span>声の高さ（高いほど少女っぽい）</span><span id="pitchNum">1.6</span></label>
+      <input type="range" id="pitchRange" min="0.8" max="2" step="0.1" oninput="setPitch(this.value)">
+    </div>
+    <div class="vrow">
+      <label for="rateRange"><span>話す速さ</span><span id="rateNum">1.15</span></label>
+      <input type="range" id="rateRange" min="0.7" max="1.6" step="0.05" oninput="setRate(this.value)">
+    </div>
+    <div class="btns" style="margin-top:4px">
+      <button class="main" onclick="testVoice()">🔊 試しに聞く</button>
+      <button onclick="resetVoice()">声をもとに戻す</button>
+    </div>
+    <p class="small">使える声はスマホの機種によって違います。高さを上げすぎると機械っぽくなるので、1.5〜1.8 くらいがおすすめです。</p>
     <p class="small">セーブはこのスマホのブラウザの中にだけ保存されます。ブラウザの履歴やデータを消すと、セーブも消えます。PC版とはつながっていません。</p>
     <div class="btns">
       <button onclick="openName(true)">名前を変える</button>
