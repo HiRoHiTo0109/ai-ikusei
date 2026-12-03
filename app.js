@@ -168,6 +168,7 @@ if(window.speechSynthesis){ findVoice(); speechSynthesis.onvoiceschanged = findV
 // ---- るなの声：PCの AivisSpeech で作っておいた音声ファイル ----
 // voice1/manifest.json に「セリフ → ファイル」の対応表がある。無ければスマホの声を使う
 var VM = {};                 // セリフ → 音声ファイル
+var VMeta = null;            // 音声を作ったときの名前 {name, user}
 var vAudio = new Audio();    // 1つの再生係を使い回す（iPhoneで音が出なくなるのを防ぐ）
 vAudio.preload = "auto";
 var SILENT = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQQAAAAAAAAA";
@@ -179,6 +180,14 @@ function unlockAudio(){
 }
 document.addEventListener("pointerdown", unlockAudio, true);
 document.addEventListener("keydown", unlockAudio, true);
+function voiceKey(t){
+  if(!VMeta || !S) return t;
+  var nm = S.yomi || S.name, us = S.user;
+  if(nm && VMeta.name && nm !== VMeta.name) t = t.split(nm).join("\u0000N");
+  if(us && VMeta.user && us !== VMeta.user) t = t.split(us).join("\u0000U");
+  return t.split("\u0000N").join(VMeta.name).split("\u0000U").join(VMeta.user);
+}
+function lunaClip(t){ return VM[t] || VM[voiceKey(t)]; }
 function lunaReady(){ return S && S.voiceKind === "luna" && Object.keys(VM).length > 0; }
 
 // HARIIが話す：吹き出し＋口パク（＋読み上げがONなら声）
@@ -200,9 +209,10 @@ function talk(text, mood, onEnd, parts){
   var guess = Math.min(20000, 700 + text.length * 120);
   // るなの声があれば、そちらを順番に再生する
   if(S.voice && lunaReady()){
-    var clips = (parts || [text]).map(function(t){ return VM[t]; }).filter(Boolean);
+    var clips = (parts || [text]).map(lunaClip).filter(Boolean);
     if(clips.length){
       var i = 0;
+      endTimer = setTimeout(end, 180000);   // 念のため
       var next = function(){
         if(my !== talkId) return;
         if(i >= clips.length){ end(); return; }
@@ -210,24 +220,38 @@ function talk(text, mood, onEnd, parts){
         vAudio.onerror = next;
         vAudio.src = clips[i++];
         var p = vAudio.play();
-        if(p) p.catch(function(){ if(my === talkId) endTimer = setTimeout(end, Math.min(guess, 6000)); });
+        if(p) p.catch(function(){
+          if(my !== talkId) return;
+          clearTimeout(endTimer); endTimer = setTimeout(end, Math.min(guess, 6000));
+        });
       };
       next();
-      endTimer = setTimeout(end, 120000);   // 念のため
       return;
     }
   }
+  // スマホの声：長い文は途中で止まりやすいので、1文ずつに分けて読む
   if(S.voice && window.speechSynthesis && window.SpeechSynthesisUtterance){
-    try {
-      var u = new SpeechSynthesisUtterance(text.replace(/[🎓🎉⭐📖💡]/g, ""));
+    var chunks = text.replace(/[🎓🎉⭐📖💡🔊]/g, "").match(/[^。！？!?\n]+[。！？!?]*/g) || [text];
+    var k = 0;
+    var speakNext = function(){
+      if(my !== talkId) return;
+      if(k >= chunks.length){ end(); return; }
+      var c = chunks[k++].trim();
+      if(!c){ speakNext(); return; }
+      var u = new SpeechSynthesisUtterance(c);
       u.lang = "ja-JP"; if(jaVoice) u.voice = jaVoice;
       u.rate = S.rate || 1.15;        // 速さ（少し早口のほうが少女っぽい）
       u.pitch = S.pitch || 1.6;       // 声の高さ（1.0がふつう、2.0が最大）
-      u.onend = end; u.onerror = end;
-      speechSynthesis.speak(u);
-      endTimer = setTimeout(end, guess + 15000);   // 念のため
-      return;
-    } catch(e){}
+      var moved = false;
+      var go = function(){ if(moved) return; moved = true; clearTimeout(endTimer); speakNext(); };
+      u.onend = go; u.onerror = go;
+      clearTimeout(endTimer);
+      endTimer = setTimeout(go, 4000 + c.length * 300);   // 終わりの合図が来ない機種のため
+      try { speechSynthesis.speak(u); } catch(e){ go(); }
+    };
+    // 止めた直後に話し始めると無視される機種があるので、少し待つ
+    setTimeout(speakNext, 80);
+    return;
   }
   endTimer = setTimeout(end, Math.min(guess, 6000));
 }
@@ -424,7 +448,7 @@ $("code").addEventListener("input", onCodeInput);
 
 // iPhone の「スマート句読点」などで記号が化けたのを直す（文字列の中の日本語はそのまま）
 function cleanCode(c){
-  return c.replace(/[“”]/g, "\"").replace(/[‘’]/g, "'").replace(/ /g, " ").replace(/\t/g, "    ");
+  return c.replace(/[“”]/g, "\"").replace(/[‘’]/g, "'").replace(/ /g, " ").replace(/\t/g, "    ");
 }
 
 // ================================================================ 試験
@@ -741,7 +765,7 @@ fetch("data/lessons.json?t=" + Date.now()).then(function(r){ return r.json(); })
   drawVoiceBtn();
   if(window.speechSynthesis) findVoice();
   var vmLoaded = fetch("voice1/manifest.json?v=" + Date.now()).then(function(r){ return r.ok ? r.json() : null; }).then(function(m){
-    if(m && m.lines) VM = m.lines;
+    if(m && m.lines){ VM = m.lines; VMeta = { name: m.name || "", user: m.user || "" }; }
   }).catch(function(){});
   startWorker();
   cur = Math.min(S.level, D.lessons.length - 1);
