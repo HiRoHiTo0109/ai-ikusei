@@ -1,6 +1,7 @@
 // AI育成ノート スマホ版
 // 教科書は data/lessons.json、採点は worker.js（ブラウザの中の Python）、セーブはこのブラウザの中
 "use strict";
+var APP_VERSION = "2026-12-03";      // 更新したら、ここと index.html の ?v= を同じ日付にする
 
 var D = null;                 // 教科書
 var S = null;                 // セーブ
@@ -448,7 +449,7 @@ $("code").addEventListener("input", onCodeInput);
 
 // iPhone の「スマート句読点」などで記号が化けたのを直す（文字列の中の日本語はそのまま）
 function cleanCode(c){
-  return c.replace(/[“”]/g, "\"").replace(/[‘’]/g, "'").replace(/ /g, " ").replace(/\t/g, "    ");
+  return c.replace(/[“”]/g, "\"").replace(/[‘’]/g, "'").replace(/ /g, " ").replace(/\t/g, "    ");
 }
 
 // ================================================================ 試験
@@ -740,6 +741,7 @@ function showVoiceKind(){
   $("lunaNote").textContent = n ? "るなの声：" + n + "個のセリフを用意済み。用意されていないセリフはスマホの声で読みます。"
                                 : "るなの声はまだアップロードされていません（README_luna.txt を見てね）。今はスマホの声で読みます。";
   $("phoneVoiceBox").style.display = (S.voiceKind === "luna" && n) ? "none" : "";
+  $("verNote").textContent = "画面のバージョン：" + APP_VERSION;
 }
 function resetVoice(){
   S.pitch = 1.6; S.rate = 1.15; S.voiceName = ""; save();
