@@ -1,7 +1,7 @@
 // AI育成ノート スマホ版
 // 教科書は data/lessons.json、採点は worker.js（ブラウザの中の Python）、セーブはこのブラウザの中
 "use strict";
-var APP_VERSION = "2026-12-03";      // 更新したら、ここと index.html の ?v= を同じ日付にする
+var APP_VERSION = "2026-12-06";      // 更新したら、ここと index.html の ?v= を同じ日付にする
 
 var D = null;                 // 教科書
 var S = null;                 // セーブ
@@ -133,6 +133,7 @@ function stopTalk(){
   try { if(window.speechSynthesis) speechSynthesis.cancel(); } catch(e){}
   try { vAudio.onended = null; vAudio.onerror = null; vAudio.pause(); } catch(e){}
   $("hariiBox").classList.remove("talking");
+  $("childBox").classList.remove("talking");
   setHarii(hariiMood, false);
 }
 // ---- 声えらび：少女っぽい日本語の声を優先（男性の声は後回し） ----
@@ -170,6 +171,7 @@ if(window.speechSynthesis){ findVoice(); speechSynthesis.onvoiceschanged = findV
 // voice1/manifest.json に「セリフ → ファイル」の対応表がある。無ければスマホの声を使う
 var VM = {};                 // セリフ → 音声ファイル
 var VMeta = null;            // 音声を作ったときの名前 {name, user}
+var VMC = {};                // ハリリのセリフ → 音声ファイル
 var vAudio = new Audio();    // 1つの再生係を使い回す（iPhoneで音が出なくなるのを防ぐ）
 vAudio.preload = "auto";
 var SILENT = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQQAAAAAAAAA";
@@ -257,8 +259,52 @@ function talk(text, mood, onEnd, parts){
   endTimer = setTimeout(end, Math.min(guess, 6000));
 }
 function say(l, childText){
-  talk(l.text, l.mood, null, l.parts);
-  if(childText) $("childText").textContent = childText;
+  if(childText){
+    $("childText").textContent = childText;
+    $("hariiText").textContent = "……";
+    childTalk(childText, function(){ talk(l.text, l.mood, null, l.parts); });   // ハリリ → HARII の順
+  } else talk(l.text, l.mood, null, l.parts);
+}
+
+// ===== ハリリの声 =====
+// るなの声と同じく PC で作った音声（voicec フォルダ）。無ければスマホの声を高めにして読む
+function speakableChild(t){
+  t = String(t).replace(/[（(][^）)]*[）)]/g, "").replace(/[…‥]/g, "").trim();
+  return /[0-9A-Za-z\u3040-\u30ff\u4e00-\u9fff]/.test(t) ? t : "";   // 仕草だけなら読まない
+}
+function childTalk(text, then){
+  stopTalk();
+  var my = talkId, box = $("childBox"), said = speakableChild(text);
+  if(!S.voice || !said){ then(); return; }
+  var done = false;
+  var fin = function(){
+    if(done || my !== talkId) return; done = true;
+    clearTimeout(endTimer);
+    box.classList.remove("talking");
+    then();
+  };
+  box.classList.add("talking");
+  endTimer = setTimeout(fin, 12000);   // 念のため
+  var clip = S.voiceKind === "luna" ? (VMC[text] || VMC[voiceKey(text)]) : null;
+  if(clip){
+    vAudio.onended = fin; vAudio.onerror = fin;
+    vAudio.src = clip;
+    var p = vAudio.play(); if(p) p.catch(fin);
+    return;
+  }
+  if(window.speechSynthesis && window.SpeechSynthesisUtterance){
+    setTimeout(function(){
+      if(my !== talkId) return;
+      var u = new SpeechSynthesisUtterance(said);
+      u.lang = "ja-JP"; if(jaVoice) u.voice = jaVoice;
+      u.pitch = Math.min(2, (S.pitch || 1.6) + 0.35);   // HARIIより高めの子どもの声
+      u.rate = Math.min(1.8, (S.rate || 1.15) + 0.1);
+      u.onend = fin; u.onerror = fin;
+      try { speechSynthesis.speak(u); } catch(e){ fin(); }
+    }, 80);
+    return;
+  }
+  fin();
 }
 function childReact(kind){
   var box = $("childBox");
@@ -519,8 +565,12 @@ function judge(r, l){
     childReact("happy");
     showKaisetsu(needQuiz);
     var c = line(star ? "star" : needQuiz ? "pass" : "passAgain");
-    $("childText").textContent = pick(CHILD.ok);
-    talk(c.text, c.mood, function(){ if(S.kaiVoice && l.kaisetsu) talk(fill(l.kaisetsu), "confident"); });
+    var co = pick(CHILD.ok);
+    $("childText").textContent = co;
+    $("hariiText").textContent = "……";
+    childTalk(co, function(){
+      talk(c.text, c.mood, function(){ if(S.kaiVoice && l.kaisetsu) talk(fill(l.kaisetsu), "confident"); });
+    });
     $("resultCard").scrollIntoView({ behavior: "smooth", block: "start" });
   } else {
     childReact("confused");
@@ -671,6 +721,7 @@ function talkSend(){
     log.appendChild(el("div", "msg bot", (S.name || "弟子") + "：" + r.reply));
     log.scrollTop = log.scrollHeight;
     $("childText").textContent = r.reply;
+    childTalk(r.reply, function(){});
     childReact(r.face === "happy" ? "happy" : r.face === "pout" ? "confused" : "");
   });
 }
@@ -768,6 +819,7 @@ fetch("data/lessons.json?t=" + Date.now()).then(function(r){ return r.json(); })
   if(window.speechSynthesis) findVoice();
   var vmLoaded = fetch("voice1/manifest.json?v=" + Date.now()).then(function(r){ return r.ok ? r.json() : null; }).then(function(m){
     if(m && m.lines){ VM = m.lines; VMeta = { name: m.name || "", user: m.user || "" }; }
+    if(m && m.child) VMC = m.child;
   }).catch(function(){});
   startWorker();
   cur = Math.min(S.level, D.lessons.length - 1);
