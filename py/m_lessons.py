@@ -28,4 +28,9 @@ for _m in LESSONS:
 # 4種類の動物の見本（Lv41）
 checks.SAMPLE_MAKERS["faces4"] = lambda: checks._face_samples(("dog", "cat", "rabbit", "bear"), 8)
 
+# スマホ版の数式の時間（中身がちがうレベルは差し替え）
+from m_math import MATH_M  # noqa: E402
+from math_notes import attach as _attach_math  # noqa: E402
+_attach_math(LESSONS, MATH_M)
+
 assert [l["id"] for l in LESSONS] == list(range(len(LESSONS)))

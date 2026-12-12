@@ -489,3 +489,7 @@ LESSONS += LESSONS_CH6
 CHAPTERS[6] = "第6章 HARIIになる"
 
 assert [l["id"] for l in LESSONS] == list(range(len(LESSONS))), "レベル番号が順番になっていない"
+
+# 数式の時間（各レベルに式・記号・なぜ・式とコードの対応をつける）
+from math_notes import attach as _attach_math  # noqa: E402
+_attach_math(LESSONS)

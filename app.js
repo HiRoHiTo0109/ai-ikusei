@@ -1,7 +1,7 @@
 // AI育成ノート スマホ版
 // 教科書は data/lessons.json、採点は worker.js（ブラウザの中の Python）、セーブはこのブラウザの中
 "use strict";
-var APP_VERSION = "2026-12-06";      // 更新したら、ここと index.html の ?v= を同じ日付にする
+var APP_VERSION = "2026-12-12";      // 更新したら、ここと index.html の ?v= を同じ日付にする
 
 var D = null;                 // 教科書
 var S = null;                 // セーブ
@@ -354,6 +354,7 @@ function refresh(){
   $("ansBtn").style.display = l.answer ? "" : "none";
   $("talkBox").style.display = (lv > D.lessons.length - 1 || (cur === n - 1 && has(S.passed, n - 1))) ? "block" : "none";
   drawNotes();
+  drawZukan(D.lessons, Math.max(cur, S.level - 1));   // 記号ずかん
 }
 
 function openLesson(id){
@@ -380,6 +381,7 @@ function openLesson(id){
   var g = $("guide");
   g.style.display = l.guide.length ? "" : "none";
   g.open = !reviewMode;
+  drawMath(l, reviewMode);       // 数式の時間
 
   var hb = $("hintBox");
   if(!reviewMode && l.hints.length){
@@ -725,6 +727,10 @@ function talkSend(){
     childReact(r.face === "happy" ? "happy" : r.face === "pout" ? "confused" : "");
   });
 }
+// 復習中に授業や数式の時間を開いたら、今回は⭐なし
+["guide", "mathBox"].forEach(function(id){
+  $(id).addEventListener("toggle", function(e){ if(e.target.open) markHelped(); });
+});
 $("talkInput").addEventListener("keydown", function(e){ if(e.key === "Enter" && !e.isComposing) talkSend(); });
 
 // ================================================================ 名付け・設定

@@ -51,6 +51,8 @@ def same(got, expect, tol=1e-6):
         if isinstance(got, np.ndarray) or isinstance(expect, np.ndarray):
             g, e = np.asarray(got, dtype=float), np.asarray(expect, dtype=float)
             return g.shape == e.shape and bool(np.allclose(g, e, atol=tol))
+    except ImportError:
+        pass                    # numpy がまだ入っていない（第1章など）。ふつうの比べ方で続ける
     except (TypeError, ValueError):
         return False
     try:

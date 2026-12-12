@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#F3F6EF">
 <title>AI育成ノート</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script src="math_view.js?v=2026-12-12"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
 <style>
@@ -193,6 +196,7 @@ details.more summary{font-weight:700;cursor:pointer;padding:4px 0}
     <p class="story" id="lStory"></p>
     <div id="modeBar"><span id="modeText"></span><button id="oldCodeBtn" onclick="loadOldCode()">前に書いたコードを見る</button></div>
     <details id="guide"><summary>📖 授業（まずここを読もう）</summary><div id="guideBody"></div></details>
+    <details id="mathBox"><summary>📐 数式の時間（式の読み方と「なぜ？」）</summary><div id="mathBody"></div></details>
     <textarea id="code" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-label="弟子の脳ファイル（コード）"></textarea>
     <div id="keys"></div>
     <div class="actions">
@@ -226,6 +230,7 @@ details.more summary{font-weight:700;cursor:pointer;padding:4px 0}
     <details class="more" id="albumBox"><summary>思い出アルバム（AIが見たことのある動物）</summary>
       <div class="tablewrap"><table id="album"></table></div><p class="small">数字は0〜10。この表から犬と猫の違いを探そう。</p></details>
     <details class="more"><summary>用語ノート</summary><div id="noteList"></div></details>
+    <details class="more"><summary>📐 記号ずかん</summary><div id="zukanList"></div></details>
   </section>
 
   <section id="talkBox">
@@ -302,6 +307,6 @@ details.more summary{font-weight:700;cursor:pointer;padding:4px 0}
   </div>
 </div>
 
-<script src="app.js?v=2026-12-06"></script>
+<script src="app.js?v=2026-12-12"></script>
 </body>
 </html>
